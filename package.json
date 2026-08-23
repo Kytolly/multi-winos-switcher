@@ -1,6 +1,6 @@
 {
   "name": "multi-winos-switcher",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "快速切换 Windows/Linux(Ubuntu) 双系统的 Electron 应用",
   "main": "dist/main.js",
   "scripts": {

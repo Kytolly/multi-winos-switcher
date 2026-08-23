@@ -42,6 +42,7 @@ async function loadBootEntries() {
     modeEl.style.display = 'flex';
 
     renderBootEntries();
+    updateRebootButton();
   } catch (error) {
     loadingEl.style.display = 'none';
     errorEl.style.display = 'block';
@@ -111,6 +112,19 @@ function updateSelection() {
       item.classList.remove('selected');
     }
   });
+  updateRebootButton();
+}
+
+function updateRebootButton() {
+  const btn = document.getElementById('btn-reboot');
+  if (!btn) return;
+  const entry = bootEntries[selectedIndex];
+  btn.disabled = !entry || entry.isCurrent;
+}
+
+function confirmSelected() {
+  if (!bootEntries.length) return;
+  confirmSwitch(selectedIndex);
 }
 
 function confirmSwitch(index) {

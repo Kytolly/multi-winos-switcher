@@ -203,9 +203,14 @@ body {
 /* 底部提示 */
 .footer {
   width: 100%;
-  text-align: left;
   margin-top: auto;
   padding-top: 40px;
+}
+
+.footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 15px;
 }
 
 .hint {
@@ -230,6 +235,27 @@ body {
 .btn-close:hover {
   background: rgba(255, 255, 255, 0.25);
   border-color: rgba(255, 255, 255, 0.5);
+}
+
+.btn-reboot {
+  background: #ffffff;
+  color: #0078d7;
+  font-weight: 600;
+  padding: 10px 34px;
+  border-radius: 4px;
+  font-size: 15px;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s ease;
+}
+
+.btn-reboot:hover {
+  background: #f0f0f0;
+}
+
+.btn-reboot:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* 确认对话框 */

@@ -1,7 +1,7 @@
 {
   "name": "multi-winos-switcher",
-  "version": "1.0.0",
-  "description": "快速切换 Windows 双系统/多系统的 Electron 应用",
+  "version": "2.0.0",
+  "description": "快速切换 Windows/Linux(Ubuntu) 双系统的 Electron 应用",
   "main": "dist/main.js",
   "scripts": {
     "start": "electron .",
@@ -14,7 +14,9 @@
     "windows",
     "dual-boot",
     "multi-boot",
-    "system-switcher"
+    "system-switcher",
+    "linux",
+    "ubuntu"
   ],
   "author": "xiaoheicat",
   "license": "MIT",
@@ -26,7 +28,7 @@
   },
   "build": {
     "appId": "com.xiaoheicat.multi-winos-switcher",
-    "productName": "Multi-WinOS Switcher",
+    "productName": "BootSwitch",
     "win": {
       "target": [
         {

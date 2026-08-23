@@ -4,7 +4,7 @@
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-blue.svg)
 
-快速切换 Windows 双系统/多系统的 Electron 应用程序，无需重启到启动管理器界面即可直接选择目标系统。
+快速切换 Windows/Linux(Ubuntu) 双系统的 Electron 应用程序，无需重启到启动管理器界面即可直接选择目标系统。
 
 ## ✨ 功能特点
 
@@ -19,7 +19,7 @@
 
 - Windows 10 / Windows 11
 - ⚠️ **必须以管理员身份运行**
-- 支持双系统/多系统环境（包括 VHD 虚拟硬盘系统）
+- 支持 Windows 之间及 Windows/Linux(Ubuntu) 双系统切换（UEFI）
 
 ## 🚀 使用方法
 
@@ -27,7 +27,8 @@
 
 1. 从 [Releases](https://github.com/xiaoheicat/multi-winos-switcher/releases) 下载最新版本
 2. 解压到任意目录
-3. 右键点击 `Multi-WinOS Switcher.exe`，选择"以管理员身份运行"
+3. 右键点击 `BootSwitch.exe`，选择"以管理员身份运行"
+4. 首次以管理员身份运行后会自动注册 Win+R 快捷命令：按 `Win+R` 输入 `bootswitch` 回车即可直接打开
 
 ### 操作流程
 
@@ -130,14 +131,14 @@ graph LR
 ### 核心命令
 
 ```cmd
-# 读取所有启动项
-bcdedit /enum
+# 读取固件启动项（含 Ubuntu/GRUB）
+bcdedit /enum firmware
 
-# 设置默认启动项
-bcdedit /default {UUID}
+# 一次性切换（仅下次启动生效）
+bcdedit /set {fwbootmgr} bootsequence {GUID}
 
-# 取消启动等待时间
-bcdedit /timeout 0
+# 设为默认（每次开机生效）
+bcdedit /set {fwbootmgr} displayorder {GUID} /addfirst
 
 # 立即重启系统
 shutdown /r /t 0
@@ -149,9 +150,10 @@ shutdown /r /t 0
 |------|------|
 | ⚡ 管理员权限 | **必须以管理员身份运行**，否则无法修改启动配置 |
 | 💾 保存工作 | 切换前请保存所有工作，系统将在确认后立即重启 |
-| 🪟 系统限制 | 仅支持 Windows 系统之间的切换 |
-| 🐧 Linux 不支持 | 不支持 Windows/Linux 双系统切换 |
+| 🪟 Windows 支持 | 支持 Windows 之间及 Windows/Linux(Ubuntu) 双系统切换 |
+| 🐧 Linux 支持 | 支持切换到 Ubuntu/GRUB（基于 UEFI 固件启动项） |
 | 🔄 备份建议 | 首次使用前建议备份重要数据 |
+| 🐧 GRUB 菜单 | "设为默认" 可恢复开机选择菜单；若仍无菜单，需在 Ubuntu 侧确保 GRUB_TIMEOUT > 0 |
 
 ## 🤝 贡献指南
 

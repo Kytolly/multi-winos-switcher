@@ -8,10 +8,12 @@ let mainWindow: BrowserWindow | null = null;
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 800,
-    height: 600,
+    width: 900,
+    height: 700,
+    minWidth: 640,
+    minHeight: 520,
     frame: false,
-    resizable: false,
+    resizable: true,
     transparent: false,
     backgroundColor: '#0078d7',
     webPreferences: {

@@ -8,17 +8,11 @@ const windowsIconSVG =
   '<path fill="#ffffff" d="M0 12.402l35.687-4.86.016 34.423-35.67.203zm35.67 33.529l.028 34.453L.028 75.48.026 45.7zm4.326-39.025L87.314 0v41.527l-47.318.376zm47.329 39.349l-.011 41.34-47.318-6.678-.066-34.739z"/>' +
   '</svg>';
 
-const ubuntuIconSVG =
-  '<svg viewBox="0 0 88 88" xmlns="http://www.w3.org/2000/svg">' +
-  '<circle cx="44" cy="44" r="40" fill="none" stroke="#E95420" stroke-width="5"/>' +
-  '<circle cx="44" cy="44" r="16" fill="none" stroke="#E95420" stroke-width="4"/>' +
-  '<circle cx="44" cy="28" r="6" fill="#E95420"/>' +
-  '<circle cx="30" cy="56" r="6" fill="#E95420"/>' +
-  '<circle cx="58" cy="56" r="6" fill="#E95420"/>' +
-  '</svg>';
-
 function iconFor(entry) {
-  return entry.kind === 'linux' ? ubuntuIconSVG : windowsIconSVG;
+  if (entry.kind === 'linux') {
+    return '<img class="os-icon-img" src="../assets/ubuntu.svg" alt="Ubuntu">';
+  }
+  return windowsIconSVG;
 }
 
 function currentMode() {
@@ -79,7 +73,13 @@ function renderBootEntries() {
     if (entry.isDefault) badges += '<span class="os-badge default-badge">默认系统</span>';
 
     let details = '';
-    if (entry.path) details = '<div class="os-details">' + entry.path + '</div>';
+    if (entry.path) {
+      details =
+        '<div class="os-details">' +
+        '<span class="os-detail-label">EFI</span>' +
+        '<span class="os-efi-path">' + entry.path + '</span>' +
+        '</div>';
+    }
 
     item.innerHTML =
       '<div class="os-icon">' + iconFor(entry) + '</div>' +

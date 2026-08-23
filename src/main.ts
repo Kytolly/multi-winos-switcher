@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import { exec } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { BootManager, BootEntry } from './bootManager';
 
@@ -41,16 +42,25 @@ function registerRunAlias(): void {
     return;
   }
 
+  // 方式 1：App Paths（运行窗口的标准解析入口）
   const key = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\bootswitch.exe';
-  const command = 'reg add "' + key + '" /ve /t REG_SZ /d "' + target + '" /f';
-
-  exec(command, (error) => {
+  exec('reg add "' + key + '" /ve /t REG_SZ /d "' + target + '" /f', (error) => {
     if (error) {
-      console.error('注册 bootswitch 快捷命令失败:', error);
+      console.error('注册 App Paths 别名失败:', error);
     } else {
-      console.log('bootswitch 快捷命令已注册 ->', target);
+      console.log('bootswitch App Paths 已注册 ->', target);
     }
   });
+
+  // 方式 2：在 System32 写入 bootswitch.cmd（System32 在 PATH 中，Win+R 必能解析，双保险）
+  try {
+    const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+    const cmdPath = path.join(systemRoot, 'System32', 'bootswitch.cmd');
+    fs.writeFileSync(cmdPath, '@echo off\\r\\nstart "" "' + target + '"\\r\\n');
+    console.log('bootswitch.cmd 已写入 ->', cmdPath);
+  } catch (error) {
+    console.error('写入 bootswitch.cmd 失败:', error);
+  }
 }
 
 app.whenReady().then(async () => {

@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { exec } from 'child_process';
 import * as path from 'path';
 import { BootManager, BootEntry } from './bootManager';
 
 let mainWindow: BrowserWindow | null = null;
 
-function createWindow() {
+function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 800,
     height: 600,
@@ -14,14 +15,13 @@ function createWindow() {
     backgroundColor: '#0078d7',
     webPreferences: {
       nodeIntegration: true,
-      contextIsolation: false,
+      contextIsolation: false
     },
     icon: path.join(__dirname, '../assets/icon.ico')
   });
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
 
-  // 开发模式下打开开发者工具
   if (process.env.NODE_ENV === 'development') {
     mainWindow.webContents.openDevTools();
   }
@@ -31,12 +31,32 @@ function createWindow() {
   });
 }
 
+/**
+ * 注册 Win+R 快捷命令 bootswitch（写入 App Paths，幂等）。
+ * 便携版通过 PORTABLE_EXECUTABLE_FILE 拿到真实 exe 路径。
+ */
+function registerRunAlias(): void {
+  const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  if (!target) {
+    return;
+  }
+
+  const key = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\bootswitch.exe';
+  const command = 'reg add "' + key + '" /ve /t REG_SZ /d "' + target + '" /f';
+
+  exec(command, (error) => {
+    if (error) {
+      console.error('注册 bootswitch 快捷命令失败:', error);
+    } else {
+      console.log('bootswitch 快捷命令已注册 ->', target);
+    }
+  });
+}
+
 app.whenReady().then(async () => {
-  // 检查管理员权限
   const isAdmin = await BootManager.isAdmin();
 
   if (!isAdmin) {
-    const { dialog } = require('electron');
     dialog.showErrorBox(
       '权限不足',
       '此应用需要以管理员身份运行才能切换系统。\n请右键点击程序，选择"以管理员身份运行"。'
@@ -45,6 +65,7 @@ app.whenReady().then(async () => {
     return;
   }
 
+  registerRunAlias();
   createWindow();
 
   app.on('activate', () => {
@@ -60,31 +81,15 @@ app.on('window-all-closed', () => {
   }
 });
 
-// IPC 通信处理
 ipcMain.handle('get-boot-entries', async (): Promise<BootEntry[]> => {
-  try {
-    return await BootManager.getBootEntries();
-  } catch (error) {
-    console.error('获取启动项失败:', error);
-    throw error;
-  }
+  return await BootManager.getBootEntries();
 });
 
-ipcMain.handle('get-current-default', async (): Promise<string> => {
-  try {
-    return await BootManager.getCurrentDefault();
-  } catch (error) {
-    console.error('获取默认启动项失败:', error);
-    throw error;
-  }
-});
-
-ipcMain.handle('switch-system', async (_event, identifier: string): Promise<void> => {
-  try {
-    await BootManager.switchToSystem(identifier);
-  } catch (error) {
-    console.error('切换系统失败:', error);
-    throw error;
+ipcMain.handle('switch-system', async (_event, id: string, mode: 'once' | 'default'): Promise<void> => {
+  if (mode === 'default') {
+    await BootManager.setDefault(id);
+  } else {
+    await BootManager.switchOnce(id);
   }
 });
 

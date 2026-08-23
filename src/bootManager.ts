@@ -3,168 +3,167 @@ import { promisify } from 'util';
 
 const execPromise = promisify(exec);
 
-// 正则表达式用于匹配启动项标识符（UUID 或特殊标识符如 {default}, {current}）
-const BOOT_IDENTIFIER_REGEX = /\{([0-9a-f-]+|default|current)\}/i;
+// 匹配 bcdedit 输出中的标准 GUID（带花括号）
+const GUID_REGEX = /\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}/;
+
+// 用于识别 Linux 启动项的关键字
+const LINUX_KEYWORDS = /ubuntu|grub|shim|linux|debian|fedora|arch|opensuse|centos/i;
+
+export type OsKind = 'windows' | 'linux';
 
 export interface BootEntry {
-  identifier: string;
-  device: string;
-  description: string;
-  locale: string;
+  /** 固件启动项 GUID，形如 {11111111-2222-3333-4444-555555555555} */
+  id: string;
+  /** 显示名称，如 "Windows Boot Manager" / "ubuntu" */
+  name: string;
+  /** 系统类型：Windows 或 Linux */
+  kind: OsKind;
+  /** EFI 引导文件路径，如 \EFI\ubuntu\shimx64.efi */
+  path: string;
+  /** 是否为当前正在运行的系统 */
   isCurrent: boolean;
+  /** 是否为固件默认启动项 */
+  isDefault: boolean;
+}
+
+interface FirmwareSection {
+  identifier: string;
+  description: string;
+  path: string;
 }
 
 export class BootManager {
   /**
-   * 解析 bcdedit 输出，提取所有 Windows 启动项
+   * 执行 bcdedit 命令（chcp 65001 保证 UTF-8 输出）
+   */
+  private static async execBcdEdit(args: string): Promise<string> {
+    const { stdout } = await execPromise('chcp 65001 >nul && bcdedit ' + args, {
+      encoding: 'utf8',
+      shell: 'cmd.exe',
+      maxBuffer: 16 * 1024 * 1024
+    });
+    return stdout;
+  }
+
+  /**
+   * 解析 bcdedit /enum firmware 输出，返回固件应用程序条目
+   */
+  private static parseFirmwareEntries(output: string): FirmwareSection[] {
+    const entries: FirmwareSection[] = [];
+    const blocks = output.split(/\r?\n\s*\r?\n/);
+
+    for (const block of blocks) {
+      const lines = block.split(/\r?\n/);
+      let identifier = '';
+      let description = '';
+      let path = '';
+
+      for (const line of lines) {
+        const text = line.trim();
+
+        const idMatch = text.match(/^(?:标识符|identifier)\s+(\{[0-9a-fA-F-]+\})/i);
+        if (idMatch) {
+          identifier = idMatch[1];
+          continue;
+        }
+
+        const descMatch = text.match(/^(?:描述|description)\s+(.+)$/i);
+        if (descMatch) {
+          description = descMatch[1].trim();
+          continue;
+        }
+
+        const pathMatch = text.match(/^path\s+(.+)$/i);
+        if (pathMatch) {
+          path = pathMatch[1].trim();
+        }
+      }
+
+      // 只保留带真实 GUID 且有描述的固件应用程序条目（自动排除 {fwbootmgr} 管理器）
+      if (GUID_REGEX.test(identifier) && description) {
+        entries.push({ identifier, description, path });
+      }
+    }
+
+    return entries;
+  }
+
+  /**
+   * 解析 {fwbootmgr} 的 displayorder，返回默认启动项标识符
+   * （可能是真实 GUID，也可能是 {bootmgr} 表示 Windows Boot Manager）
+   */
+  private static parseFirmwareDefault(output: string): string {
+    const blocks = output.split(/\r?\n\s*\r?\n/);
+
+    for (const block of blocks) {
+      if (!/identifier\s+\{fwbootmgr\}/i.test(block)) {
+        continue;
+      }
+
+      // 收集该段内所有 {xxx} 令牌（displayorder 及其续行）
+      const tokens: string[] = block.match(/\{[0-9a-fA-F-]+\}|\{bootmgr\}/gi) || [];
+      if (tokens.length > 0) {
+        return tokens[0];
+      }
+    }
+
+    return '';
+  }
+
+  /**
+   * 汇总所有可切换系统（Windows + Linux），并标记当前/默认
    */
   static async getBootEntries(): Promise<BootEntry[]> {
-    try {
-      // 使用 chcp 65001 切换到 UTF-8 编码，然后执行 bcdedit
-      const { stdout } = await execPromise('chcp 65001 >nul && bcdedit /enum', {
-        encoding: 'utf8',
-        shell: 'cmd.exe'
-      });
+    const raw = await this.execBcdEdit('/enum firmware');
+    const firmware = this.parseFirmwareEntries(raw);
+    const defaultToken = this.parseFirmwareDefault(raw).toLowerCase();
 
-      return this.parseBcdEdit(stdout);
-    } catch (error) {
-      throw new Error(`无法读取启动配置: ${error}`);
-    }
-  }
+    return firmware.map((f) => {
+      const isWindowsManager = /bootmgfw\.efi/i.test(f.path);
+      const isLinux = LINUX_KEYWORDS.test(f.description) || LINUX_KEYWORDS.test(f.path);
+      const kind: OsKind = isLinux ? 'linux' : 'windows';
 
-  /**
-   * 解析 bcdedit 输出文本
-   */
-  private static parseBcdEdit(output: string): BootEntry[] {
-    const entries: BootEntry[] = [];
+      // 应用运行在 Windows 上，bootmgfw.efi 即当前 Windows Boot Manager
+      const isCurrent = isWindowsManager;
 
-    // 按空行分割成多个段落
-    const sections = output.split(/\r?\n\s*\r?\n/);
+      // {bootmgr} 对应 Windows Boot Manager；否则按 GUID 比较
+      const isDefault =
+        defaultToken === '{bootmgr}'
+          ? isWindowsManager
+          : defaultToken === f.identifier.toLowerCase();
 
-    for (const section of sections) {
-      const lines = section.split(/\r?\n/).filter(line => line.trim());
-
-      if (lines.length === 0) continue;
-
-      // 查找 Windows 启动加载器部分
-      const hasBootLoader = lines.some(line =>
-        line.includes('Windows 启动加载器') ||
-        line.includes('Windows Boot Loader')
-      );
-
-      if (!hasBootLoader) continue;
-
-      const entry: Partial<BootEntry> = {
-        identifier: '',
-        device: '',
-        description: '',
-        locale: '',
-        isCurrent: false
+      return {
+        id: f.identifier,
+        name: f.description,
+        kind,
+        path: f.path,
+        isCurrent,
+        isDefault
       };
-
-      for (const line of lines) {
-        const trimmedLine = line.trim();
-
-        // 提取标识符 (identifier) - 匹配格式: "标识符  {xxx}" 或 "identifier  {xxx}"
-        if (trimmedLine.startsWith('标识符') || trimmedLine.startsWith('identifier')) {
-          // 匹配所有格式，包括 UUID 和特殊标识符如 {default}, {current}
-          const match = trimmedLine.match(BOOT_IDENTIFIER_REGEX);
-          if (match) {
-            entry.identifier = match[0];
-
-            // 检查是否为 {current}
-            if (match[0].toLowerCase() === '{current}') {
-              entry.isCurrent = true;
-            }
-          }
-        }
-
-        // 提取设备 (device) - 匹配格式: "device  partition=C:"
-        if (trimmedLine.startsWith('device') || trimmedLine.startsWith('设备')) {
-          const parts = trimmedLine.split(/\s+/);
-          if (parts.length > 1) {
-            entry.device = parts.slice(1).join(' ');
-          }
-        }
-
-        // 提取描述 (description) - 匹配格式: "description  Windows"
-        if (trimmedLine.startsWith('description') || trimmedLine.startsWith('描述')) {
-          const parts = trimmedLine.split(/\s+/);
-          if (parts.length > 1) {
-            entry.description = parts.slice(1).join(' ');
-          }
-        }
-
-        // 提取区域设置 (locale)
-        if (trimmedLine.startsWith('locale') || trimmedLine.startsWith('区域设置')) {
-          const parts = trimmedLine.split(/\s+/);
-          if (parts.length > 1) {
-            entry.locale = parts.slice(1).join(' ');
-          }
-        }
-      }
-
-      // 只添加有效的启动项（必须有标识符和描述）
-      if (entry.identifier && entry.description) {
-        entries.push(entry as BootEntry);
-      }
-    }
-
-    // 检查是否有 {current} 标识的启动项
-    const currentEntry = entries.find(entry => entry.isCurrent);
-
-    if (currentEntry) {
-      // 有 {current}：保留 {default} 和其他启动项，过滤掉 {current}
-      return entries.filter(entry => !entry.isCurrent || entry.identifier === '{default}');
-    } else {
-      // 没有 {current}：过滤掉 {default}，其他启动项都保留
-      return entries.filter(entry => entry.identifier !== '{default}');
-    }
+    });
   }
 
   /**
-   * 获取当前默认启动项
+   * 一次性切换：仅下次启动进入目标系统，之后恢复默认
    */
-  static async getCurrentDefault(): Promise<string> {
+  static async switchOnce(id: string): Promise<void> {
     try {
-      const { stdout } = await execPromise('chcp 65001 >nul && bcdedit', {
-        encoding: 'utf8',
-        shell: 'cmd.exe'
-      });
-
-      // 查找 default 行
-      const lines = stdout.split(/\r?\n/);
-      for (const line of lines) {
-        if (line.includes('default') || line.includes('默认')) {
-          const match = line.match(BOOT_IDENTIFIER_REGEX);
-          if (match) {
-            return match[0];
-          }
-        }
-      }
-
-      return '';
-    } catch (error) {
-      throw new Error(`无法获取默认启动项: ${error}`);
-    }
-  }
-
-  /**
-   * 设置默认启动项并重启
-   */
-  static async switchToSystem(identifier: string): Promise<void> {
-    try {
-      // 设置默认启动项
-      await execPromise(`bcdedit /default ${identifier}`);
-
-      // 取消等待时间
-      await execPromise('bcdedit /timeout 0');
-
-      // 重启
+      await this.execBcdEdit('/set {fwbootmgr} bootsequence ' + id);
       await execPromise('shutdown /r /t 0');
-
     } catch (error) {
-      throw new Error(`切换系统失败: ${error}`);
+      throw new Error('一次性切换失败: ' + error);
+    }
+  }
+
+  /**
+   * 设为默认：把目标系统提到固件启动顺序首位（每次开机生效）
+   */
+  static async setDefault(id: string): Promise<void> {
+    try {
+      await this.execBcdEdit('/set {fwbootmgr} displayorder ' + id + ' /addfirst');
+      await execPromise('shutdown /r /t 0');
+    } catch (error) {
+      throw new Error('设为默认失败: ' + error);
     }
   }
 

@@ -111,36 +111,99 @@ export class BootManager {
   }
 
   /**
+   * 解析 {bootmgr}（Windows Boot Manager）段，返回其名称与 EFI 路径。
+   * 若固件中不存在 {bootmgr}，返回 null。
+   */
+  private static parseBootMgrSection(output: string): { name: string; path: string } | null {
+    if (!/\{bootmgr\}/i.test(output)) {
+      return null;
+    }
+
+    const blocks = output.split(/\r?\n\s*\r?\n/);
+    for (const block of blocks) {
+      if (!/identifier\s+\{bootmgr\}/i.test(block)) {
+        continue;
+      }
+
+      let name = '';
+      let path = '';
+      for (const line of block.split(/\r?\n/)) {
+        const text = line.trim();
+
+        const descMatch = text.match(/^(?:描述|description)\s+(.+)$/i);
+        if (descMatch) {
+          name = descMatch[1].trim();
+          continue;
+        }
+
+        const pathMatch = text.match(/^path\s+(.+)$/i);
+        if (pathMatch) {
+          path = pathMatch[1].trim();
+        }
+      }
+
+      return { name, path };
+    }
+
+    // {bootmgr} 仅出现在 displayorder 中（无独立段落），用默认值兜底
+    return { name: 'Windows Boot Manager', path: '\\EFI\\Microsoft\\Boot\\bootmgfw.efi' };
+  }
+
+  /**
    * 汇总所有可切换系统（Windows + Linux），并标记当前/默认
+   * - 包含固件里以 {bootmgr} 表示的 Windows Boot Manager（支持双向切换）
+   * - 按 EFI 路径去重，避免重复启动项（如被多次注册的 ubuntu）
    */
   static async getBootEntries(): Promise<BootEntry[]> {
     const raw = await this.execBcdEdit('/enum firmware');
     const firmware = this.parseFirmwareEntries(raw);
     const defaultToken = this.parseFirmwareDefault(raw).toLowerCase();
+    const bootmgr = this.parseBootMgrSection(raw);
 
-    return firmware.map((f) => {
-      const isWindowsManager = /bootmgfw\.efi/i.test(f.path);
+    const entries: BootEntry[] = [];
+    const seenPaths = new Set<string>();
+
+    // 1) Windows Boot Manager（{bootmgr}）——应用正运行在 Windows 上，标记为当前
+    if (bootmgr) {
+      entries.push({
+        id: '{bootmgr}',
+        name: bootmgr.name || 'Windows Boot Manager',
+        kind: 'windows',
+        path: bootmgr.path || '\\EFI\\Microsoft\\Boot\\bootmgfw.efi',
+        isCurrent: true,
+        isDefault: defaultToken === '{bootmgr}'
+      });
+    }
+
+    // 2) 固件应用项（Linux / 其它 Windows），按 EFI 路径去重
+    for (const f of firmware) {
       const isLinux = LINUX_KEYWORDS.test(f.description) || LINUX_KEYWORDS.test(f.path);
-      const kind: OsKind = isLinux ? 'linux' : 'windows';
+      const isWindowsManager = !isLinux && /bootmgfw\.efi/i.test(f.path);
 
-      // 应用运行在 Windows 上，bootmgfw.efi 即当前 Windows Boot Manager
-      const isCurrent = isWindowsManager;
+      // 已通过 {bootmgr} 列出 Windows，跳过固件里重复的 bootmgfw.efi 应用项
+      if (isWindowsManager && bootmgr) {
+        continue;
+      }
 
-      // {bootmgr} 对应 Windows Boot Manager；否则按 GUID 比较
-      const isDefault =
-        defaultToken === '{bootmgr}'
-          ? isWindowsManager
-          : defaultToken === f.identifier.toLowerCase();
+      const pathKey = (f.path || '').toLowerCase();
+      if (pathKey) {
+        if (seenPaths.has(pathKey)) {
+          continue;
+        }
+        seenPaths.add(pathKey);
+      }
 
-      return {
+      entries.push({
         id: f.identifier,
         name: f.description,
-        kind,
+        kind: isLinux ? 'linux' : 'windows',
         path: f.path,
-        isCurrent,
-        isDefault
-      };
-    });
+        isCurrent: isWindowsManager,
+        isDefault: defaultToken === f.identifier.toLowerCase()
+      });
+    }
+
+    return entries;
   }
 
   /**

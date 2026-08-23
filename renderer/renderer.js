@@ -3,49 +3,57 @@ const { ipcRenderer } = require('electron');
 let bootEntries = [];
 let selectedIndex = 0;
 
-// Windows 图标 SVG
-const windowsIconSVG = `
-<svg viewBox="0 0 88 88" xmlns="http://www.w3.org/2000/svg">
-  <path d="M0 12.402l35.687-4.86.016 34.423-35.67.203zm35.67 33.529l.028 34.453L.028 75.48.026 45.7zm4.326-39.025L87.314 0v41.527l-47.318.376zm47.329 39.349l-.011 41.34-47.318-6.678-.066-34.739z"/>
-</svg>
-`;
+const windowsIconSVG =
+  '<svg viewBox="0 0 88 88" xmlns="http://www.w3.org/2000/svg">' +
+  '<path fill="#ffffff" d="M0 12.402l35.687-4.86.016 34.423-35.67.203zm35.67 33.529l.028 34.453L.028 75.48.026 45.7zm4.326-39.025L87.314 0v41.527l-47.318.376zm47.329 39.349l-.011 41.34-47.318-6.678-.066-34.739z"/>' +
+  '</svg>';
 
-// 页面加载完成
+const ubuntuIconSVG =
+  '<svg viewBox="0 0 88 88" xmlns="http://www.w3.org/2000/svg">' +
+  '<circle cx="44" cy="44" r="40" fill="none" stroke="#E95420" stroke-width="5"/>' +
+  '<circle cx="44" cy="44" r="16" fill="none" stroke="#E95420" stroke-width="4"/>' +
+  '<circle cx="44" cy="28" r="6" fill="#E95420"/>' +
+  '<circle cx="30" cy="56" r="6" fill="#E95420"/>' +
+  '<circle cx="58" cy="56" r="6" fill="#E95420"/>' +
+  '</svg>';
+
+function iconFor(entry) {
+  return entry.kind === 'linux' ? ubuntuIconSVG : windowsIconSVG;
+}
+
+function currentMode() {
+  const el = document.querySelector('input[name="switch-mode"]:checked');
+  return el ? el.value : 'once';
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
   await loadBootEntries();
 });
 
-// 加载启动项列表
 async function loadBootEntries() {
   const loadingEl = document.getElementById('loading');
   const errorEl = document.getElementById('error');
   const osListEl = document.getElementById('os-list');
+  const modeEl = document.getElementById('mode-selector');
 
   try {
-    // 获取启动项列表
     bootEntries = await ipcRenderer.invoke('get-boot-entries');
 
-    // 获取当前默认启动项
-    const currentDefault = await ipcRenderer.invoke('get-current-default');
-
     if (bootEntries.length === 0) {
-      throw new Error('未检测到任何 Windows 启动项');
+      throw new Error('未检测到任何可启动系统');
     }
 
-    // 隐藏加载，显示列表
     loadingEl.style.display = 'none';
     osListEl.style.display = 'flex';
+    modeEl.style.display = 'flex';
 
-    // 渲染列表
-    renderBootEntries(currentDefault);
-
+    renderBootEntries();
   } catch (error) {
     loadingEl.style.display = 'none';
     errorEl.style.display = 'block';
     errorEl.querySelector('.error-message').textContent =
-      `错误: ${error.message || '无法读取启动配置'}`;
+      '错误: ' + (error.message || '无法读取启动配置');
 
-    // 隐藏底部提示和取消按钮
     const footerEl = document.getElementById('footer');
     if (footerEl) {
       footerEl.style.display = 'none';
@@ -53,26 +61,33 @@ async function loadBootEntries() {
   }
 }
 
-// 渲染启动项列表
-function renderBootEntries(currentDefault) {
+function renderBootEntries() {
   const osListEl = document.getElementById('os-list');
   osListEl.innerHTML = '';
 
   bootEntries.forEach((entry, index) => {
-    const isDefault = entry.identifier === currentDefault;
-    const isCurrent = entry.isCurrent;
+    const classes = ['os-item'];
+    if (index === selectedIndex) classes.push('selected');
+    if (entry.isCurrent) classes.push('current');
 
     const item = document.createElement('div');
-    item.className = `os-item ${index === selectedIndex ? 'selected' : ''} ${isCurrent ? 'current' : ''}`;
+    item.className = classes.join(' ');
     item.dataset.index = index;
 
-    item.innerHTML = `
-      <div class="os-icon">${windowsIconSVG}</div>
-      <div class="os-info">
-        <div class="os-name">${entry.description}</div>
-      </div>
-      ${isCurrent ? '<span class="os-badge">当前系统</span>' : ''}
-    `;
+    let badges = '';
+    if (entry.isCurrent) badges += '<span class="os-badge current-badge">当前系统</span>';
+    if (entry.isDefault) badges += '<span class="os-badge default-badge">默认系统</span>';
+
+    let details = '';
+    if (entry.path) details = '<div class="os-details">' + entry.path + '</div>';
+
+    item.innerHTML =
+      '<div class="os-icon">' + iconFor(entry) + '</div>' +
+      '<div class="os-info">' +
+      '<div class="os-name">' + entry.name + '</div>' +
+      details +
+      '</div>' +
+      badges;
 
     item.addEventListener('click', () => selectItem(index));
     item.addEventListener('dblclick', () => confirmSwitch(index));
@@ -81,13 +96,11 @@ function renderBootEntries(currentDefault) {
   });
 }
 
-// 选择项目
 function selectItem(index) {
   selectedIndex = index;
   updateSelection();
 }
 
-// 更新选中状态
 function updateSelection() {
   const items = document.querySelectorAll('.os-item');
   items.forEach((item, index) => {
@@ -100,8 +113,6 @@ function updateSelection() {
   });
 }
 
-
-// 确认切换
 function confirmSwitch(index) {
   const entry = bootEntries[index];
 
@@ -110,23 +121,34 @@ function confirmSwitch(index) {
     return;
   }
 
+  const mode = currentMode();
+  const modeText = mode === 'default'
+    ? '设为默认启动项（每次开机生效，将恢复开机菜单）'
+    : '仅下次启动一次（之后恢复默认启动顺序）';
+
   const overlay = document.createElement('div');
   overlay.className = 'confirm-overlay';
-  overlay.innerHTML = `
-    <div class="confirm-dialog">
-      <h2>确认切换系统</h2>
-      <p>即将重启并切换到:<br><strong>${entry.description}</strong></p>
-      <p style="font-size: 14px; opacity: 0.8;">请保存您的工作后再继续</p>
-      <div class="confirm-buttons">
-        <button class="btn-confirm" onclick="performSwitch('${entry.identifier}')">确认重启</button>
-        <button class="btn-cancel-dialog" onclick="cancelSwitch()">取消</button>
-      </div>
-    </div>
-  `;
+  overlay.innerHTML =
+    '<div class="confirm-dialog">' +
+    '<h2>确认切换系统</h2>' +
+    '<p>即将重启并切换到:<br><strong>' + entry.name + '</strong></p>' +
+    '<p class="mode-hint">' + modeText + '</p>' +
+    '<p class="save-hint">请保存您的工作后再继续</p>' +
+    '<div class="confirm-buttons">' +
+    '<button class="btn-confirm" id="btn-confirm-switch">确认重启</button>' +
+    '<button class="btn-cancel-dialog" id="btn-cancel-switch">取消</button>' +
+    '</div>' +
+    '</div>';
 
   document.body.appendChild(overlay);
 
-  // 点击背景关闭
+  document.getElementById('btn-confirm-switch').addEventListener('click', () => {
+    performSwitch(entry.id, mode);
+  });
+  document.getElementById('btn-cancel-switch').addEventListener('click', () => {
+    cancelSwitch();
+  });
+
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) {
       cancelSwitch();
@@ -134,17 +156,15 @@ function confirmSwitch(index) {
   });
 }
 
-// 执行切换
-async function performSwitch(identifier) {
+async function performSwitch(id, mode) {
   try {
-    await ipcRenderer.invoke('switch-system', identifier);
+    await ipcRenderer.invoke('switch-system', id, mode);
   } catch (error) {
     cancelSwitch();
-    showMessage('切换失败', `错误: ${error.message || '未知错误'}`);
+    showMessage('切换失败', '错误: ' + (error.message || '未知错误'));
   }
 }
 
-// 取消切换
 function cancelSwitch() {
   const overlay = document.querySelector('.confirm-overlay');
   if (overlay) {
@@ -152,23 +172,24 @@ function cancelSwitch() {
   }
 }
 
-// 显示消息
 function showMessage(title, message) {
   const overlay = document.createElement('div');
   overlay.className = 'confirm-overlay';
-  overlay.innerHTML = `
-    <div class="confirm-dialog">
-      <h2>${title}</h2>
-      <p>${message}</p>
-      <div class="confirm-buttons">
-        <button class="btn-confirm" onclick="closeMessage()">确定</button>
-      </div>
-    </div>
-  `;
+  overlay.innerHTML =
+    '<div class="confirm-dialog">' +
+    '<h2>' + title + '</h2>' +
+    '<p>' + message + '</p>' +
+    '<div class="confirm-buttons">' +
+    '<button class="btn-confirm" id="btn-close-message">确定</button>' +
+    '</div>' +
+    '</div>';
+
   document.body.appendChild(overlay);
+  document.getElementById('btn-close-message').addEventListener('click', () => {
+    closeMessage();
+  });
 }
 
-// 关闭消息
 function closeMessage() {
   const overlay = document.querySelector('.confirm-overlay');
   if (overlay) {
@@ -176,7 +197,6 @@ function closeMessage() {
   }
 }
 
-// 关闭应用
 function closeApp() {
   ipcRenderer.invoke('close-app');
 }

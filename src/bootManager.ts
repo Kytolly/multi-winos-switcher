@@ -152,7 +152,7 @@ export class BootManager {
   /**
    * 汇总所有可切换系统（Windows + Linux），并标记当前/默认
    * - 包含固件里以 {bootmgr} 表示的 Windows Boot Manager（支持双向切换）
-   * - 按 EFI 路径去重，避免重复启动项（如被多次注册的 ubuntu）
+   * - 保留全部固件应用项（不再按路径去重），同名条目加标记区分，如 "ubuntu (grub)"
    */
   static async getBootEntries(): Promise<BootEntry[]> {
     const raw = await this.execBcdEdit('/enum firmware');
@@ -161,7 +161,6 @@ export class BootManager {
     const bootmgr = this.parseBootMgrSection(raw);
 
     const entries: BootEntry[] = [];
-    const seenPaths = new Set<string>();
 
     // 1) Windows Boot Manager（{bootmgr}）——应用正运行在 Windows 上，标记为当前
     if (bootmgr) {
@@ -175,7 +174,8 @@ export class BootManager {
       });
     }
 
-    // 2) 固件应用项（Linux / 其它 Windows），按 EFI 路径去重
+    // 2) 固件应用项（Linux / 其它 Windows）——保留全部，不再按路径去重，
+    //    以区分重复注册但行为可能不同的条目（如一条进 Ubuntu、一条进 GRUB 应急 shell）
     for (const f of firmware) {
       const isLinux = LINUX_KEYWORDS.test(f.description) || LINUX_KEYWORDS.test(f.path);
       const isWindowsManager = !isLinux && /bootmgfw\.efi/i.test(f.path);
@@ -183,14 +183,6 @@ export class BootManager {
       // 已通过 {bootmgr} 列出 Windows，跳过固件里重复的 bootmgfw.efi 应用项
       if (isWindowsManager && bootmgr) {
         continue;
-      }
-
-      const pathKey = (f.path || '').toLowerCase();
-      if (pathKey) {
-        if (seenPaths.has(pathKey)) {
-          continue;
-        }
-        seenPaths.add(pathKey);
       }
 
       entries.push({
@@ -201,6 +193,23 @@ export class BootManager {
         isCurrent: isWindowsManager,
         isDefault: defaultToken === f.identifier.toLowerCase()
       });
+    }
+
+    // 同名条目（如重复注册的 ubuntu）加标记区分：第一个 linux 项标为 "grub" 引导
+    const nameCount: { [k: string]: number } = {};
+    for (const e of entries) {
+      nameCount[e.name] = (nameCount[e.name] || 0) + 1;
+    }
+    const nameSeen: { [k: string]: number } = {};
+    for (const e of entries) {
+      if (nameCount[e.name] > 1) {
+        nameSeen[e.name] = (nameSeen[e.name] || 0) + 1;
+        if (nameSeen[e.name] === 1 && e.kind === 'linux') {
+          e.name = e.name + ' (grub)';
+        } else {
+          e.name = e.name + ' (' + nameSeen[e.name] + ')';
+        }
+      }
     }
 
     return entries;

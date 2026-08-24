@@ -56,7 +56,7 @@ function registerRunAlias(): void {
   try {
     const systemRoot = process.env.SystemRoot || 'C:\\Windows';
     const cmdPath = path.join(systemRoot, 'System32', 'bootswitch.cmd');
-    fs.writeFileSync(cmdPath, '@echo off\r\nstart "" "' + target + '"\r\n');
+    fs.writeFileSync(cmdPath, '@echo off\r\npowershell -NoProfile -Command "Start-Process -FilePath \'' + target + '\' -Verb RunAs"\r\n');
     console.log('bootswitch.cmd 已写入 ->', cmdPath);
   } catch (error) {
     console.error('写入 bootswitch.cmd 失败:', error);

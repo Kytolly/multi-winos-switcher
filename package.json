@@ -1,12 +1,15 @@
 {
   "name": "multi-winos-switcher",
-  "version": "1.0.0",
-  "description": "快速切换 Windows 双系统/多系统的 Electron 应用",
+  "version": "1.1.0-dev",
+  "description": "快速切换 Windows / Linux (Ubuntu) 双系统/多系统的 Electron 应用",
   "main": "dist/main.js",
   "scripts": {
     "start": "electron .",
     "build": "tsc",
     "dev": "tsc && electron .",
+    "cli": "node dist/cli.js",
+    "bootswitch": "bash build/bootswitch",
+    "test": "npm run build && node test/run-tests.js",
     "pack": "electron-builder --dir",
     "dist": "electron-builder"
   },

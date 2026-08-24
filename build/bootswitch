@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# =============================================================================
+# bootswitch — Multi-WinOS Switcher 的 Linux 启动命令
+#
+# 特性：
+#   * 保留 GUI 会话环境（DISPLAY/WAYLAND_DISPLAY/XAUTHORITY/XDG_RUNTIME_DIR/DBUS）
+#     使 "sudo bootswitch" 也能弹出 Electron 图形界面；
+#   * 无图形环境时自动进入终端模式（headless），终端与界面双向同步日志与选择。
+# =============================================================================
+set -euo pipefail
+
+# ---------- 定位应用目录 ----------
+resolve_app_dir() {
+  if [ -n "${BOOTSWITCH_DIR:-}" ] && [ -f "$BOOTSWITCH_DIR/dist/cli.js" ]; then
+    printf '%s' "$BOOTSWITCH_DIR"
+    return 0
+  fi
+  local script_dir
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -f "$script_dir/../dist/cli.js" ]; then
+    # 仓库布局: <repo>/build/bootswitch -> <repo>/dist/cli.js
+    printf '%s' "$(cd "$script_dir/.." && pwd)"
+    return 0
+  fi
+  if [ -f "/usr/local/lib/bootswitch/dist/cli.js" ]; then
+    printf '%s' "/usr/local/lib/bootswitch"
+    return 0
+  fi
+  return 1
+}
+
+APP_DIR="$(resolve_app_dir)" || {
+  echo "bootswitch: 未找到已构建的应用 (dist/cli.js)。请在项目根目录运行: npm run build" >&2
+  exit 1
+}
+
+# ---------- 定位 node ----------
+find_node() {
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  local p d
+  for p in /usr/local/bin/node /usr/bin/node /usr/bin/nodejs /snap/bin/node /opt/nodejs/bin/node; do
+    [ -x "$p" ] && { printf '%s' "$p"; return 0; }
+  done
+  if [ -n "${SUDO_USER:-}" ]; then
+    for d in /home/"$SUDO_USER"/.nvm/versions/node/*; do
+      [ -x "$d/bin/node" ] && { printf '%s' "$d/bin/node"; return 0; }
+    done
+  fi
+  return 1
+}
+
+NODE_BIN="$(find_node)" || {
+  echo "bootswitch: 未找到 node，请先安装 Node.js" >&2
+  exit 1
+}
+
+# ---------- 保留 GUI 会话环境（sudo 会重置这些变量） ----------
+if [ -n "${SUDO_USER:-}" ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+    val="$(sudo -u "$SUDO_USER" -H printenv "$v" 2>/dev/null || true)"
+    if [ -n "$val" ]; then
+      export "$v=$val"
+    fi
+  done
+fi
+
+# root 运行时确保 XDG_RUNTIME_DIR 可用
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ "$(id -u 2>/dev/null || echo 0)" = "0" ]; then
+  mkdir -p /run/user/0
+  chmod 700 /run/user/0
+  export XDG_RUNTIME_DIR=/run/user/0
+fi
+
+# ---------- 启动 ----------
+exec "$NODE_BIN" "$APP_DIR/dist/cli.js" "$@"

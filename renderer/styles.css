@@ -131,6 +131,18 @@ body {
   border-radius: 12px;
   font-size: 12px;
   font-weight: 500;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.os-badge-next {
+  background: rgba(255, 165, 0, 0.35);
+  border: 1px solid rgba(255, 200, 0, 0.6);
+}
+
+.os-badge-default {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.4);
 }
 
 /* 底部提示 */

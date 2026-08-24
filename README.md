@@ -2,9 +2,11 @@
 
 ![Build Status](https://github.com/xiaoheicat/multi-winos-switcher/workflows/Build%20Windows%20Executable/badge.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Platform](https://img.shields.io/badge/platform-Windows-blue.svg)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue.svg)
 
-快速切换 Windows 双系统/多系统的 Electron 应用程序，无需重启到启动管理器界面即可直接选择目标系统。
+快速切换 Windows / Linux (Ubuntu) 双系统/多系统的 Electron 应用程序，无需重启到启动管理器界面即可直接选择目标系统。
+Windows 基于 bcdedit；Linux (Ubuntu) 基于 GRUB2 的 grub-reboot，支持 systemd-boot，并可在无图形环境下通过终端交互切换。
+
 
 ## ✨ 功能特点
 
@@ -43,6 +45,74 @@
 | `↑` / `↓` | 上下选择系统 |
 | `Enter` | 确认切换到选中的系统 |
 | `Esc` | 取消并关闭应用 |
+
+## 🐧 Linux (Ubuntu) 使用指南
+
+在 Ubuntu/Linux 上，应用保留核心 Electron 界面，同时提供 `bootswitch` 命令行：
+有图形界面时 `sudo bootswitch` 会弹出 Electron 界面；没有图形界面时自动进入终端交互模式；
+**终端与界面双向同步** —— 界面的点击/确认会实时写入终端日志，终端的输入也会实时同步到界面。
+
+### 系统要求
+
+- Ubuntu（或其他使用 GRUB2 的发行版），需要 `grub2-common`（提供 `grub-reboot` / `grub-editenv`）
+- 支持 systemd-boot 的机器会自动使用 `bootctl`
+- **必须以 root 运行**（读取 grub.cfg、写 grubenv 都需要权限）
+
+### 构建
+
+```bash
+npm install
+npm run build          # 编译 TypeScript 到 dist/
+```
+
+### 日常使用
+
+```bash
+sudo bootswitch                  # 弹出界面；无显示环境时进入终端模式
+sudo bootswitch --headless       # 强制终端模式
+bootswitch list                  # 列出启动项（服务运行时可免 sudo）
+bootswitch switch 2              # 切换下次启动到第 2 项（支持序号/标题/id）
+bootswitch switch 2 --reboot     # 设置并立即重启
+bootswitch set-default 1         # 设置持久默认启动项
+bootswitch next                  # 查看 next_entry / saved_entry
+bootswitch clear-next            # 取消已安排的"下次启动"
+bootswitch status                # 查看守护进程/启动管理器状态
+bootswitch reboot                # 立即重启
+```
+
+终端交互模式按键：`↑/↓` 或数字键选择 · `Enter` 确认（可选"仅设置下次启动"或"设置并立即重启"）· `r` 立即重启 · `q` 退出 · `h` 帮助。
+
+### 配置为 systemd 服务
+
+```bash
+sudo bootswitch service-install --enable   # 安装命令 + 服务并启用
+bootswitch status                          # 确认守护进程运行中
+sudo bootswitch service-uninstall          # 卸载
+```
+
+服务以 root 运行 `bootswitch daemon`，通过 `/run/bootswitch.sock` 提供服务；
+守护进程运行后，`bootswitch list / switch / set-default` 等命令无需再使用 sudo。
+
+### Linux 工作原理
+
+| 操作 | 命令 |
+|------|------|
+| 读取启动项 | 解析 /boot/grub/grub.cfg（menuentry / submenu） |
+| 切换下次启动 | `grub-reboot <id|标题>`（写入 next_entry，仅一次生效） |
+| 设置持久默认 | `grub-set-default <id|标题>` |
+| 立即重启 | `systemctl reboot -i` |
+| systemd-boot | `bootctl set-oneshot / set-default` |
+
+> ⚠️ `grub-reboot` 只影响**下一次**启动（GRUB 会在启动后自动清除 `next_entry`），
+> 选择"仅设置下次启动"后请手动重启，或按 `r` 立即重启。
+
+### 注意事项（Linux）
+
+- **root 沙箱**：Electron 以 root 运行时自动追加 `--no-sandbox`；
+- **sudo 环境保留**：`bootswitch` 启动命令会自动保留 `DISPLAY` / `WAYLAND_DISPLAY` /
+  `XAUTHORITY` / `XDG_RUNTIME_DIR` 等，使 `sudo bootswitch` 也能弹出界面；
+- **Wayland**：如 GNOME Wayland 下无法弹窗，可设置 `ELECTRON_OZONE_PLATFORM_HINT=x11` 或使用 XWayland；
+- **安全**：`bootswitch.service` 以 root 运行并开放本地套接字，仅建议在个人桌面使用。
 
 ## 🛠️ 开发指南
 
@@ -148,9 +218,9 @@ shutdown /r /t 0
 | 项目 | 说明 |
 |------|------|
 | ⚡ 管理员权限 | **必须以管理员身份运行**，否则无法修改启动配置 |
-| 💾 保存工作 | 切换前请保存所有工作，系统将在确认后立即重启 |
-| 🪟 系统限制 | 仅支持 Windows 系统之间的切换 |
-| 🐧 Linux 不支持 | 不支持 Windows/Linux 双系统切换 |
+| 💾 保存工作 | 切换前请保存所有工作；选择"设置并立即重启"会立刻重启 |
+| 🪟 系统限制 | Windows 版仅支持 Windows 系统之间的切换 |
+| 🐧 Linux 支持 | Linux 版支持 Windows/Linux 双系统、多系统切换（GRUB2 / systemd-boot） |
 | 🔄 备份建议 | 首次使用前建议备份重要数据 |
 
 ## 🤝 贡献指南

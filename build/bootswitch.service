@@ -1,0 +1,19 @@
+[Unit]
+Description=Multi-WinOS Switcher daemon (bootswitch)
+Documentation=https://github.com/xiaoheicat/multi-winos-switcher
+# 守护进程需要读取 /boot/grub/grub.cfg 并执行 grub-reboot，故以 root 运行
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/bootswitch daemon
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+User=root
+# 守护进程通过 /run/bootswitch.sock 提供服务，
+# 允许任何本地用户执行: bootswitch list / switch / status
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target

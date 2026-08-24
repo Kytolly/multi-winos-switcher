@@ -1,20 +1,19 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { BootEntry } from './types';
 
 const execPromise = promisify(exec);
 
 // 正则表达式用于匹配启动项标识符（UUID 或特殊标识符如 {default}, {current}）
 const BOOT_IDENTIFIER_REGEX = /\{([0-9a-f-]+|default|current)\}/i;
 
-export interface BootEntry {
-  identifier: string;
-  device: string;
-  description: string;
-  locale: string;
-  isCurrent: boolean;
-}
+export { BootEntry };
 
-export class BootManager {
+/**
+ * Windows 启动项管理（bcdedit）。
+ * 注意：本实现保持原有 Windows 行为不变；跨平台分发请使用 platformBootManager 的 BootManager。
+ */
+export class WindowsBootManager {
   /**
    * 解析 bcdedit 输出，提取所有 Windows 启动项
    */

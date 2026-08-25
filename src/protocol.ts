@@ -154,8 +154,12 @@ export interface DaemonEvent {
 /* ---------------- 工具 ---------------- */
 
 export function daemonSocketCandidates(): string[] {
+  // 显式指定 BOOTSWITCH_SOCK 时只使用该套接字（测试隔离 / 自定义路径）。
+  // 否则若回退到真实 /run/bootswitch.sock，测试里的 switch --reboot 会把重启
+  // 命令发给正在运行的守护进程，导致整机意外重启/关机。
+  const explicit = process.env.BOOTSWITCH_SOCK;
+  if (explicit) return [explicit];
   const list: string[] = [];
-  if (process.env.BOOTSWITCH_SOCK) list.push(process.env.BOOTSWITCH_SOCK);
   list.push('/run/bootswitch.sock');
   if (typeof process.getuid === 'function') {
     list.push('/tmp/bootswitch-' + process.getuid() + '.sock');

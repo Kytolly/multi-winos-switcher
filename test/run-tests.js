@@ -130,7 +130,28 @@ async function main() {
   let daemonOut = '';
   daemon.stdout.on('data', (d) => (daemonOut += d));
   daemon.stderr.on('data', (d) => (daemonOut += d));
-  await new Promise((res) => setTimeout(res, 800));
+
+  // 轮询等待守护进程就绪（冷启动可能较慢，最多等 6 秒）
+  let daemonReady = false;
+  for (let i = 0; i < 12; i++) {
+    await new Promise((res) => setTimeout(res, 500));
+    const probe = await runCli(['status', '--json']);
+    if (probe.code === 0) {
+      try {
+        // 只认可自己的测试守护进程：既要 daemon=true，且套接字必须是我们自己的 TEST_SOCK。
+        // 否则会误连正在运行的 /run/bootswitch.sock 真实守护进程，导致后续
+        // switch --reboot 真正重启整机。
+        const p = JSON.parse(probe.out);
+        if (p.daemon === true && p.daemonSocket === TEST_SOCK) {
+          daemonReady = true;
+          break;
+        }
+      } catch {
+        /* keep polling */
+      }
+    }
+  }
+  assert(daemonReady, '守护进程在超时内就绪', daemonOut.slice(-200));
 
   r = await runCli(['status', '--json']);
   if (r.code === 0) {

@@ -12,6 +12,23 @@ if (process.platform === 'linux' && typeof process.getuid === 'function' && proc
   app.commandLine.appendSwitch('no-sandbox');
 }
 
+// Linux 下禁用 GPU 硬件加速：
+// - root 运行时 Chromium 的 GPU 进程容易启动失败/合成异常，导致界面黑屏
+// - 本应用为简单列表界面，软件渲染完全够用
+// - 若仍黑屏，可设置环境变量 BOOTSWITCH_FORCE_SWIFTSHADER=1 强制软件 GL
+if (process.platform === 'linux') {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  if (process.env.BOOTSWITCH_FORCE_SWIFTSHADER === '1') {
+    app.commandLine.appendSwitch('use-angle', 'swiftshader');
+    app.commandLine.appendSwitch('use-gl', 'angle');
+  }
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    app.commandLine.appendSwitch('disable-dev-shm-usage');
+  }
+}
+
 function sendToCli(msg: GuiToCliMessage): void {
   session?.send(msg);
 }
@@ -21,18 +38,58 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 800,
     height: 620,
+    useContentSize: true, // 800x620 即内容区尺寸（不含边框）
+    minWidth: 800,
+    minHeight: 620,
+    maxWidth: 800,
+    maxHeight: 620,
     frame: false,
     resizable: false,
     transparent: false,
     backgroundColor: '#0078d7',
+    show: false, // 等待 ready-to-show 再显示，避免白屏闪烁；另有 3s 兜底强制显示
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
     },
     icon: path.join(__dirname, '../assets', isLinux ? 'icon.png' : 'icon.ico'),
   });
+  // 双重保险：部分窗口管理器会忽略 resizable:false，这里再强制一次
+  mainWindow.setResizable(false);
+  mainWindow.setMinimumSize(800, 620);
+  mainWindow.setMaximumSize(800, 620);
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+  // 渲染完成后再显示；若 GPU/合成异常导致 ready-to-show 不触发，3 秒后强制显示
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
+  });
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      console.log('[bootswitch] ready-to-show 未触发，强制显示窗口');
+      mainWindow.show();
+    }
+  }, 3000);
+
+  // 渲染诊断：加载失败/渲染进程崩溃/控制台错误 -> 同步到终端日志
+  mainWindow.webContents.on('did-fail-load', (_e, errorCode, errorDescription) => {
+    sendToCli({
+      type: 'gui:error',
+      message: '界面加载失败 (' + errorCode + '): ' + errorDescription,
+    });
+    console.error('界面加载失败:', errorCode, errorDescription);
+  });
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    const reason = (details && (details.reason || '')) || 'unknown';
+    sendToCli({ type: 'gui:error', message: '界面渲染进程退出 (' + reason + ')，可能为 GPU/显示环境问题' });
+    console.error('渲染进程退出:', details);
+  });
+  mainWindow.webContents.on('console-message', (_e, level, message) => {
+    if (level >= 2) {
+      console.error('[renderer]', message);
+    }
+  });
 
   // 开发模式下打开开发者工具
   if (process.env.NODE_ENV === 'development') {

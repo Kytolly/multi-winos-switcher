@@ -93,6 +93,8 @@ sudo bootswitch service-uninstall          # 卸载
 服务以 root 运行 `bootswitch daemon`，通过 `/run/bootswitch.sock` 提供服务；
 守护进程运行后，`bootswitch list / switch / set-default` 等命令无需再使用 sudo。
 
+> 📘 完整的 Ubuntu 安装与 systemd 服务部署流程（依赖、从源码构建、`service-install` 做了什么、手动安装、卸载、已知限制与排障）见 **[docs/ubuntu-service.md](docs/ubuntu-service.md)**。
+
 ### Linux 工作原理
 
 | 操作 | 命令 |
@@ -109,6 +111,11 @@ sudo bootswitch service-uninstall          # 卸载
 ### 注意事项（Linux）
 
 - **root 沙箱**：Electron 以 root 运行时自动追加 `--no-sandbox`；
+- **黑屏排查**：root 下已默认禁用 GPU 硬件加速（软件渲染）。若仍黑屏，请按顺序尝试：
+  1. 确认已重新构建并重装（`npm run build`，安装版需再次 `sudo bootswitch service-install`）；
+  2. `sudo BOOTSWITCH_FORCE_SWIFTSHADER=1 bootswitch`（强制 SwiftShader）；
+  3. `sudo BOOTSWITCH_ELECTRON_ARGS="--in-process-gpu" bootswitch`；
+  4. 查看终端是否有 `[界面] 错误:` / `界面渲染进程退出` 诊断日志（渲染进程崩溃/加载失败原因）。
 - **sudo 环境保留**：`bootswitch` 启动命令会自动保留 `DISPLAY` / `WAYLAND_DISPLAY` /
   `XAUTHORITY` / `XDG_RUNTIME_DIR` 等，使 `sudo bootswitch` 也能弹出界面；
 - **Wayland**：如 GNOME Wayland 下无法弹窗，可设置 `ELECTRON_OZONE_PLATFORM_HINT=x11` 或使用 XWayland；

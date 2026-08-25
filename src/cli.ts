@@ -402,7 +402,19 @@ async function cmdServiceUninstall(): Promise<number> {
 function spawnElectron(sockPath: string): ChildProcess {
   const bin = electronBinaryPath();
   if (!bin) throw new Error('未找到 Electron 可执行文件');
-  return spawn(bin, [projectRoot, '--no-sandbox'], {
+  const args = [projectRoot, '--no-sandbox'];
+  // root 下追加兜底参数（GPU 禁用主要由 main.ts 处理，这里双保险）
+  if (isRoot()) {
+    args.push('--disable-dev-shm-usage');
+  }
+  // 用户可追加额外 Chromium/Electron 参数，例如:
+  //   sudo BOOTSWITCH_ELECTRON_ARGS="--in-process-gpu" bootswitch
+  //   sudo BOOTSWITCH_ELECTRON_ARGS="--ozone-platform=x11" bootswitch
+  const extra = (process.env.BOOTSWITCH_ELECTRON_ARGS || '').trim();
+  if (extra) {
+    args.push(...extra.split(/\s+/).filter(Boolean));
+  }
+  return spawn(bin, args, {
     env: {
       ...process.env,
       BOOTSWITCH_SESSION_SOCK: sockPath,

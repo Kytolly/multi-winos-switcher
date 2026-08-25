@@ -40,7 +40,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Multi-WinOS-Switcher-Windows
+          name: BootSwitch-Windows
           path: release/*.exe
           retention-days: 30
 

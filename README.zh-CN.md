@@ -10,12 +10,17 @@
 
 ## 目录
 
+<!-- TOC -->
+
 - [功能特性](#功能特性)
 - [系统要求](#系统要求)
 - [安装与使用](#安装与使用)
+- [Ubuntu 的安装与使用](#ubuntu-的安装与使用)
 - [工作原理](#工作原理)
 - [开发](#开发)
 - [许可证](#许可证)
+
+<!-- /TOC -->
 
 ## 功能特性
 
@@ -42,6 +47,20 @@
    - 单击一项选中；
    - 选择模式：**仅下次启动一次** / **设为默认**；
    - 点 **立即重启** 并在弹窗确认。
+
+## Ubuntu 的安装与使用
+
+BootSwitch 在**固件启动项**之间切换。要让 Ubuntu 出现并可切换，请以 **UEFI** 方式把它和 Windows 一起安装，并确保它的启动项（通常是 `\EFI\ubuntu\shimx64.efi` → GRUB）已注册到 UEFI 固件。
+
+- **识别 Ubuntu** —— 应用会自动列出 Ubuntu；若有多条重复项，会用 `ubuntu (grub)`、`ubuntu (2)` 等标注以便区分，选择能进入正确系统的那一条。
+- **切换到 Ubuntu** —— 选中 Ubuntu 条目，选择 **仅下次启动一次** 或 **设为默认**，然后点 **立即重启**。
+  - *仅下次* 只在下一次开机进入 Ubuntu，之后回到之前的默认（Windows）。
+  - *设为默认* 让 Ubuntu / GRUB 成为持久默认，并恢复开机菜单。
+- **自动进入（无需手动）** —— 让 GRUB 不等待按键。在 Ubuntu 编辑 `/etc/default/grub`，设置 `GRUB_DEFAULT=0`、`GRUB_TIMEOUT=3`（或 `GRUB_TIMEOUT_STYLE=menu` / `hidden`），然后 `sudo update-grub`。这样 GRUB 倒计时几秒后自动进入 Ubuntu。
+- **可选：远程桌面** —— 要 RDP 进 Ubuntu，安装 `xrdp`（`sudo apt install xrdp`）并启用。Ubuntu 用 **GNOME** 时必须走 **Xorg** 会话（xrdp 不支持 Wayland 会话）。
+- **切回 Windows** —— 在 GRUB 菜单选 *Windows Boot Manager*，或在 Ubuntu 执行 `sudo grub-reboot "Windows Boot Manager"`（一次性）后重启。
+
+> 提示：如果机器掉进 `grub>` 应急 shell，说明 GRUB 配置损坏/缺失——重新执行 `sudo update-grub` 修复（可从恢复模式或 Live U 盘做）。
 
 ## 工作原理
 

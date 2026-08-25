@@ -10,12 +10,17 @@ It works by reading the **UEFI firmware boot entries** (`bcdedit /enum firmware`
 
 ## Table of Contents
 
+<!-- TOC -->
+
 - [Features](#features)
 - [Requirements](#requirements)
 - [Install & Usage](#install--usage)
+- [Ubuntu Setup & Usage](#ubuntu-setup--usage)
 - [How It Works](#how-it-works)
 - [Development](#development)
 - [License](#license)
+
+<!-- /TOC -->
 
 ## Features
 
@@ -42,6 +47,20 @@ It works by reading the **UEFI firmware boot entries** (`bcdedit /enum firmware`
    - Click a system to select it.
    - Choose a mode: **One-shot (next boot)** or **Set as default**.
    - Click **Restart now** and confirm.
+
+## Ubuntu Setup & Usage
+
+BootSwitch switches between the **firmware boot entries**. For Ubuntu to appear and be switchable, install it in **UEFI** alongside Windows and make sure its boot entry (typically `\EFI\ubuntu\shimx64.efi` → GRUB) is registered in the UEFI firmware.
+
+- **Detect Ubuntu** — the app lists Ubuntu automatically. If there are duplicate entries, they are labeled (e.g. `ubuntu (grub)`, `ubuntu (2)`) so you can tell them apart; choose the one that boots into the correct system.
+- **Switch into Ubuntu** — select the Ubuntu entry, choose **One-shot (next boot)** or **Set as default**, then **Restart now**.
+  - *One-shot* boots Ubuntu once (next boot), then returns to the previous default (Windows).
+  - *Set as default* makes Ubuntu / GRUB the persistent default and restores the boot menu.
+- **Hands-off boot** — GRUB should not wait for a keypress. On Ubuntu, edit `/etc/default/grub` and set `GRUB_DEFAULT=0` and `GRUB_TIMEOUT=3` (or `GRUB_TIMEOUT_STYLE=menu` / `hidden`), then run `sudo update-grub`. This makes GRUB auto-boot into Ubuntu after a short countdown.
+- **Optional – remote desktop** — to RDP into Ubuntu, install `xrdp` (`sudo apt install xrdp`) and enable it. On Ubuntu with **GNOME**, you must run the **Xorg** session (xrdp cannot serve a Wayland session).
+- **Switch back to Windows** — pick *Windows Boot Manager* from the GRUB menu, or from Ubuntu run `sudo grub-reboot "Windows Boot Manager"` (one-shot) followed by a reboot.
+
+> Tip: if the machine drops to a `grub>` emergency shell, the GRUB configuration is broken or missing — fix it by re-running `sudo update-grub` (e.g. from a recovery session or a live USB).
 
 ## How It Works
 

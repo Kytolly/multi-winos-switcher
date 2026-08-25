@@ -151,7 +151,7 @@ export class BootManager {
 
   /**
    * 汇总所有可切换系统（Windows + Linux），并标记当前/默认
-   * - 包含固件里以 {bootmgr} 表示的 Windows Boot Manager（支持双向切换）
+   * - 总是列出 Windows Boot Manager（应用正运行在 Windows 上，id 固定为 {bootmgr}，支持设为默认）
    * - 保留全部固件应用项（不再按路径去重），同名条目加标记区分，如 "ubuntu (grub)"
    */
   static async getBootEntries(): Promise<BootEntry[]> {
@@ -160,28 +160,35 @@ export class BootManager {
     const defaultToken = this.parseFirmwareDefault(raw).toLowerCase();
     const bootmgr = this.parseBootMgrSection(raw);
 
+    // 从固件应用项里找 Windows Boot Manager（path 含 bootmgfw.efi）作为补充依据
+    const winFirmware = firmware.find((f) => /bootmgfw\.efi/i.test(f.path));
+
+    // 1) Windows Boot Manager —— 总是列出（这台机器就是 Windows，id 用 {bootmgr}）
+    const winId = '{bootmgr}';
+    const winName = bootmgr
+      ? bootmgr.name
+      : (winFirmware ? winFirmware.description : 'Windows Boot Manager');
+    const winPath = bootmgr
+      ? (bootmgr.path || '\\EFI\\Microsoft\\Boot\\bootmgfw.efi')
+      : (winFirmware ? winFirmware.path : '\\EFI\\Microsoft\\Boot\\bootmgfw.efi');
+    const winIsDefault =
+      defaultToken === '{bootmgr}' ||
+      (winFirmware ? defaultToken === winFirmware.identifier.toLowerCase() : false);
+
     const entries: BootEntry[] = [];
+    entries.push({
+      id: winId,
+      name: winName || 'Windows Boot Manager',
+      kind: 'windows',
+      path: winPath,
+      isCurrent: true,
+      isDefault: winIsDefault
+    });
 
-    // 1) Windows Boot Manager（{bootmgr}）——应用正运行在 Windows 上，标记为当前
-    if (bootmgr) {
-      entries.push({
-        id: '{bootmgr}',
-        name: bootmgr.name || 'Windows Boot Manager',
-        kind: 'windows',
-        path: bootmgr.path || '\\EFI\\Microsoft\\Boot\\bootmgfw.efi',
-        isCurrent: true,
-        isDefault: defaultToken === '{bootmgr}'
-      });
-    }
-
-    // 2) 固件应用项（Linux / 其它 Windows）——保留全部，不再按路径去重，
-    //    以区分重复注册但行为可能不同的条目（如一条进 Ubuntu、一条进 GRUB 应急 shell）
+    // 2) 固件应用项（Linux / 其它 Windows）——跳过 bootmgfw 相关项避免重复
     for (const f of firmware) {
       const isLinux = LINUX_KEYWORDS.test(f.description) || LINUX_KEYWORDS.test(f.path);
-      const isWindowsManager = !isLinux && /bootmgfw\.efi/i.test(f.path);
-
-      // 已通过 {bootmgr} 列出 Windows，跳过固件里重复的 bootmgfw.efi 应用项
-      if (isWindowsManager && bootmgr) {
+      if (!isLinux && /bootmgfw\.efi/i.test(f.path)) {
         continue;
       }
 
@@ -190,7 +197,7 @@ export class BootManager {
         name: f.description,
         kind: isLinux ? 'linux' : 'windows',
         path: f.path,
-        isCurrent: isWindowsManager,
+        isCurrent: false,
         isDefault: defaultToken === f.identifier.toLowerCase()
       });
     }

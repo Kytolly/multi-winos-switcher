@@ -574,7 +574,7 @@ async function runInteractive(opts: { headless: boolean; gui: boolean }): Promis
     if (!guiActive) ui.log('[终端] 当前处于终端模式，输入数字选择、Enter 确认');
     await ui.start();
   } else {
-    ui.log('[终端] 未检测到图形环境，进入终端模式（headless）');
+    ui.log('[终端] 进入终端交互模式（需要图形界面请用: --gui）');
     ui.onConfirm = (index, reboot) => doSwitchLocal(index, reboot);
     ui.onRebootNow = async () => {
       try {
@@ -596,11 +596,11 @@ async function runInteractive(opts: { headless: boolean; gui: boolean }): Promis
 function printHelp(): void {
   const L: string[] = [];
   L.push('Multi-WinOS Switcher (bootswitch) v' + APP_VERSION);
-  L.push('在 Ubuntu/Linux 上切换下次启动系统的工具；有图形界面时自动弹出 Electron 界面，');
-  L.push('无图形界面时进入终端交互模式，终端与界面双向同步选择与日志。');
+  L.push('在 Ubuntu/Linux 上切换下次启动系统的工具。默认进入终端交互模式；');
+  L.push('指定 --gui 弹出 Electron 图形界面（GUI 模式下终端与界面双向同步）。');
   L.push('');
   L.push('用法:');
-  L.push('  bootswitch                    交互模式（有显示环境时弹出界面）');
+  L.push('  bootswitch                    交互模式（默认终端选择）');
   L.push('  bootswitch --headless         强制终端模式（无界面）');
   L.push('  bootswitch --gui              强制图形界面模式');
   L.push('  bootswitch list [--json]      列出启动项');
@@ -621,7 +621,7 @@ function printHelp(): void {
   L.push('');
   L.push('交互模式按键:');
   L.push('  ↑/↓ 或数字键 选择 · Enter 确认 · r 立即重启 · q 退出 · h 帮助');
-  L.push('终端与界面双向同步：界面的点击/确认会写入终端日志；终端的输入会实时同步到界面。');
+  L.push('--gui 模式下终端与界面双向同步：界面的点击/确认写入终端日志；终端的输入实时同步到界面。');
   console.log(L.join('\n'));
 }
 
@@ -639,7 +639,7 @@ async function main(): Promise<number> {
     switch (cmd) {
       case undefined:
       case 'interactive':
-        return runInteractive({ headless: false, gui: false });
+        return runInteractive({ headless: true, gui: false });
       case '--headless':
         return runInteractive({ headless: true, gui: false });
       case '--gui':

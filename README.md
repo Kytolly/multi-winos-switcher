@@ -49,8 +49,8 @@ Windows 基于 bcdedit；Linux (Ubuntu) 基于 GRUB2 的 grub-reboot，支持 sy
 ## 🐧 Linux (Ubuntu) 使用指南
 
 在 Ubuntu/Linux 上，应用保留核心 Electron 界面，同时提供 `bootswitch` 命令行：
-有图形界面时 `sudo bootswitch` 会弹出 Electron 界面；没有图形界面时自动进入终端交互模式；
-**终端与界面双向同步** —— 界面的点击/确认会实时写入终端日志，终端的输入也会实时同步到界面。
+默认 `sudo bootswitch` 进入**终端交互模式**；需要图形界面时加 `sudo bootswitch --gui`。
+GUI 模式下终端与界面双向同步 —— 界面的点击/确认会写入终端日志，终端的输入也会同步到界面。
 
 ### 系统要求
 
@@ -68,7 +68,8 @@ npm run build          # 编译 TypeScript 到 dist/
 ### 日常使用
 
 ```bash
-sudo bootswitch                  # 弹出界面；无显示环境时进入终端模式
+sudo bootswitch                  # 默认进入终端交互模式
+sudo bootswitch --gui            # 弹出图形界面（需显示环境 + Electron）
 sudo bootswitch --headless       # 强制终端模式
 bootswitch list                  # 列出启动项（服务运行时可免 sudo）
 bootswitch switch 2              # 切换下次启动到第 2 项（支持序号/标题/id）

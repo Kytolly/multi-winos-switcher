@@ -123,13 +123,8 @@ function updateRebootButton() {
   const btn = document.getElementById('btn-reboot');
   if (!btn) return;
   const entry = bootEntries[selectedIndex];
-  if (!entry) {
-    btn.disabled = true;
-    return;
-  }
-  const mode = currentMode();
-  // 当前系统：仅"设为默认"允许（把当前系统设为固件默认）；"仅下次"无意义
-  btn.disabled = entry.isCurrent && mode === 'once';
+  // 只要选中了系统即可重启，当前系统 + 任意模式都放行
+  btn.disabled = !entry;
 }
 
 function confirmSelected() {
@@ -140,13 +135,6 @@ function confirmSelected() {
 function confirmSwitch(index) {
   const entry = bootEntries[index];
   const mode = currentMode();
-
-  // 仅"当前系统 + 仅下次"无意义；"当前系统 + 设为默认"允许（设为固件默认）
-  if (entry.isCurrent && mode === 'once') {
-    showMessage('提示', '您选择的是当前系统，「仅下次启动一次」无需切换。\n如需让当前系统成为默认启动项，请选择「设为默认」。');
-    return;
-  }
-
   const modeText = mode === 'default'
     ? '设为默认启动项（每次开机生效，将恢复开机菜单）'
     : '仅下次启动一次（之后恢复默认启动顺序）';
